@@ -151,7 +151,7 @@ def risk_level(score: int) -> str:
 
 # ── Data loading ───────────────────────────────────────────────────────────────
 
-def load_all(table: str, columns: str, page_size: int = 5000) -> list[dict]:
+def load_all(table: str, columns: str, page_size: int = 1000) -> list[dict]:
     """
     Load all rows from a Supabase table in pages, bypassing the 1000-row cap.
     """
