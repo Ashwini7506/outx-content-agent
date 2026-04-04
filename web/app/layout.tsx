@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={inter.className}>
-      <body className="bg-white text-zinc-900 antialiased">{children}</body>
+      <body className="text-zinc-900 antialiased" style={{ backgroundColor: "#F7F4EF" }}>{children}</body>
     </html>
   );
 }
