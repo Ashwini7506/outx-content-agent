@@ -106,6 +106,43 @@ def update_content_body(page_id: str, content_body: str) -> None:
 
 # ── Read ────────────────────────────────────────────────────────────────────────
 
+def get_pending_seo_tasks() -> list[dict]:
+    """
+    Return all rows created by the SEO agent that have no content yet.
+    These are picked up before the regular calendar run.
+    """
+    filter_ = {
+        "and": [
+            {"property": "Source", "select": {"equals": "SEO Agent"}},
+            {"property": "Status", "status": {"equals": "Draft"}},
+        ]
+    }
+    pages = query_database(NOTION_CONTENT_CALENDAR_DB, filter_=filter_)
+    logger.info("Found %d pending SEO tasks.", len(pages))
+    return pages
+
+
+def extract_seo_task(page: dict) -> dict:
+    """Flatten a pending SEO task row into a simple dict."""
+    props = page.get("properties", {})
+
+    def _rt(name):
+        items = props.get(name, {}).get("rich_text", [])
+        return "".join(t.get("plain_text", "") for t in items)
+
+    def _select(name):
+        sel = props.get(name, {}).get("select") or {}
+        return sel.get("name", "")
+
+    return {
+        "page_id":  page["id"],
+        "keyword":  _rt("Keyword"),
+        "brief":    _rt("Brief"),
+        "platform": _rt("Platform"),
+        "source":   _select("Source"),
+    }
+
+
 def get_todays_posts(target_date: Optional[date] = None) -> list[dict]:
     """
     Return all content calendar entries scheduled for target_date.

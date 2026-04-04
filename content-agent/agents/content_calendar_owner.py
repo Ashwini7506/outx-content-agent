@@ -15,7 +15,11 @@ from datetime import date
 from typing import Optional
 
 from skills_runner import run_skill
-from notion.calendar import create_entry, STATUS_DRAFT
+from notion.calendar import (
+    create_entry, update_status, update_content_body,
+    get_pending_seo_tasks, extract_seo_task,
+    STATUS_DRAFT, STATUS_SCHEDULED,
+)
 from utils.outx_discovery import get_reddit_threads, format_threads_for_agent
 from utils.slack import notify as slack_notify
 from config.brand_brief import WEDNESDAY_CADENCE
@@ -47,6 +51,9 @@ def run(target_date: Optional[date] = None) -> None:
 
     logger.info("=== Content Calendar Owner — %s (Week %d, %s) ===", target_date, iso_week, week_parity)
     slack_notify(f"🚀 Content Agent started for {target_date.strftime('%A, %B %d')}...")
+
+    # ── SEO Handoff: execute any pending SEO tasks first ─────────────────────
+    _execute_seo_tasks(iso_week)
 
     # Skip days with no content
     if day_name in ("saturday", "sunday"):
@@ -236,6 +243,66 @@ def _save_to_calendar(content: str, date_: date, platform: str) -> None:
     except Exception as exc:
         logger.error("Failed to save calendar entry [%s]: %s", platform, exc)
         slack_notify(f"❌ Failed to create {platform} post: {exc}")
+
+
+def _execute_seo_tasks(iso_week: int) -> None:
+    """
+    Check Notion for pending SEO Agent tasks and generate content for each.
+    SEO agent writes the keyword + brief. Content agent writes the content body
+    and marks the row Scheduled.
+    """
+    pending = get_pending_seo_tasks()
+    if not pending:
+        return
+
+    logger.info("Processing %d pending SEO task(s).", len(pending))
+    slack_notify(f"📋 Found {len(pending)} SEO task(s) to execute.")
+
+    for page in pending:
+        task = extract_seo_task(page)
+        keyword  = task.get("keyword", "")
+        brief    = task.get("brief", "")
+        platform = task.get("platform", "blog")
+        page_id  = task.get("page_id")
+
+        if not keyword:
+            logger.warning("SEO task %s has no keyword — skipping.", page_id)
+            continue
+
+        logger.info("Executing SEO task: %s [%s]", keyword, platform)
+
+        try:
+            is_improvement = brief.startswith("IMPROVE EXISTING PAGE:")
+
+            if is_improvement:
+                # Content agent is improving an existing page — use the brief as full spec
+                content = run_skill("write_blog_article", {
+                    "FORMAT":             "blog",
+                    "KEYWORD":            keyword,
+                    "TOPIC":              keyword,
+                    "PERSONA":            "hunter",
+                    "SECONDARY_KEYWORDS": brief,
+                })
+                action_label = f"SEO page improvement written: '{keyword}'"
+            else:
+                # New page — write from scratch
+                content = run_skill("write_blog_article", {
+                    "FORMAT":             "blog",
+                    "KEYWORD":            keyword,
+                    "TOPIC":              keyword,
+                    "PERSONA":            "hunter",
+                    "SECONDARY_KEYWORDS": brief,
+                })
+                action_label = f"SEO blog written: '{keyword}'"
+
+            update_content_body(page_id, content)
+            update_status(page_id, STATUS_SCHEDULED)
+            slack_notify(f"✅ {action_label} — ready for review.")
+            logger.info("SEO task done: %s", keyword)
+
+        except Exception as exc:
+            logger.error("SEO task failed [%s]: %s", keyword, exc, exc_info=True)
+            slack_notify(f"❌ SEO task failed: '{keyword}' — {exc}")
 
 
 def _pick_pillar(iso_week: int, task_index: int) -> str:
