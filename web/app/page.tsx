@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 
 const GITHUB_URL = "https://github.com/Ashwini7506/outx-content-agent";
-const VIDEO_URL  = "https://www.loom.com/embed/YOUR_LOOM_ID";
+const VIDEO_URL  = "https://www.loom.com/embed/d8870ecd272c40e1b5b9b6601e643c8d";
 
 export default function Page() {
   return (
